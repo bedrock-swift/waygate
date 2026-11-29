@@ -496,6 +496,11 @@ private func runNativeSpawn(
     #expect(try await receive() == [PlayStatus.playerSpawn.packet(), CreativeContent().packet()])
     let request = SubChunkRequest(dimension: 0, center: .zero, offsets: [.zero, SIMD3(0, 1, 0)])
     try await send(request.packet())
+    try await send(Interact(action: .openInventory, targetRuntimeID: 0).packet())
+    let latency = NetworkStackLatency(timestamp: 123, needsResponse: true)
+    try await send(latency.packet())
+    let nextRequest = SubChunkRequest(dimension: 0, center: SIMD3(1, 0, 0), offsets: [SIMD3(0, 1, 0)])
+    try await send(nextRequest.packet())
     let responses = try await receive()
     let subChunks = try SubChunkResponse(decoding: #require(responses.first))
     #expect(subChunks.center == .zero)
@@ -506,6 +511,12 @@ private func runNativeSpawn(
     #expect(floor.heightMap == .heights(Array(repeating: 15, count: 256)))
     #expect(floor.renderHeightMap == floor.heightMap)
     #expect(subChunks.entries.last?.heightMap == .tooLow)
+    #expect(try await receive() == [NetworkStackLatency(timestamp: 123, needsResponse: false).packet()])
+    let nextResponses = try await receive()
+    let nextSubChunks = try SubChunkResponse(decoding: #require(nextResponses.first))
+    #expect(nextSubChunks.center == nextRequest.center)
+    #expect(nextSubChunks.entries.map(\.offset) == nextRequest.offsets)
+    #expect(nextSubChunks.entries.map(\.status) == [.allAir])
     try await send(SetLocalPlayerAsInitialized(entityRuntimeID: 1).packet())
     let snapshot = try await receive()
     let inventory = try InventoryContent(decoding: #require(snapshot.first))
@@ -578,7 +589,7 @@ private func serveNativeSpawn(on session: BedrockSession) async throws {
         },
         onPacket: nil
     )
-    #expect(pendingPackets.isEmpty)
+    #expect(pendingPackets == (try [Interact(action: .openInventory, targetRuntimeID: 0).packet()]))
     let inventory = InventoryContent(
         windowID: 0, slots: Array(repeating: .empty, count: 36), container: FullContainerName(id: 0)
     )
