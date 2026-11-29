@@ -11,7 +11,7 @@ import WayGate
 
     let data = try NetworkNBT(bytes: [10, 0, 3, 1, 120, 14, 0])
     let structure = JigsawStructureData(structureData: data)
-    let structures = try BedrockPacket(id: 213, payload: [10, 0, 3, 1, 120, 14, 0])
+    let structures = try BedrockPacket(id: 313, payload: [10, 0, 3, 1, 120, 14, 0])
     #expect(try structure.packet() == structures)
     #expect(try JigsawStructureData(decoding: structures) == structure)
 }
