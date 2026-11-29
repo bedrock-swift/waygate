@@ -517,7 +517,10 @@ private func runNativeSpawn(
     #expect(nextSubChunks.center == nextRequest.center)
     #expect(nextSubChunks.entries.map(\.offset) == nextRequest.offsets)
     #expect(nextSubChunks.entries.map(\.status) == [.allAir])
-    try await send(SetLocalPlayerAsInitialized(entityRuntimeID: 1).packet())
+    try await client.send(BedrockBatch.encode([
+        SetLocalPlayerAsInitialized(entityRuntimeID: 1).packet(),
+        nextRequest.packet()
+    ], framing: .negotiated, transport: .nethernet))
     let snapshot = try await receive()
     let inventory = try InventoryContent(decoding: #require(snapshot.first))
     #expect(inventory.windowID == 0)
@@ -589,7 +592,10 @@ private func serveNativeSpawn(on session: BedrockSession) async throws {
         },
         onPacket: nil
     )
-    #expect(pendingPackets == (try [Interact(action: .openInventory, targetRuntimeID: 0).packet()]))
+    #expect(pendingPackets == (try [
+        Interact(action: .openInventory, targetRuntimeID: 0).packet(),
+        SubChunkRequest(dimension: 0, center: SIMD3(1, 0, 0), offsets: [SIMD3(0, 1, 0)]).packet()
+    ]))
     let inventory = InventoryContent(
         windowID: 0, slots: Array(repeating: .empty, count: 36), container: FullContainerName(id: 0)
     )

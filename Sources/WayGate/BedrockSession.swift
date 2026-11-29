@@ -190,7 +190,7 @@ public actor BedrockSession {
                     try await sendBatch([response])
                     continue
                 }
-                if let reply, let response = try await reply(packet) {
+                if match == nil, let reply, let response = try await reply(packet) {
                     try await sendBatch([response])
                     continue
                 }
