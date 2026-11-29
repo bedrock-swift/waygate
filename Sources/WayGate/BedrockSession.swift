@@ -176,7 +176,7 @@ public actor BedrockSession {
 
     private func receiveMatching<Value>(
         _ id: UInt16, pendingPackets: [BedrockPacket], onPacket: (@Sendable (BedrockPacket) -> Void)? = nil,
-        reply: (@Sendable (BedrockPacket) async throws -> BedrockPacket?)? = nil,
+        reply: (@Sendable (BedrockPacket) async throws -> [BedrockPacket]?)? = nil,
         decode: (BedrockPacket) throws -> Value?
     ) async throws -> (Value, [BedrockPacket]) {
         var batch = pendingPackets
@@ -194,8 +194,8 @@ public actor BedrockSession {
                     try await sendBatch([response])
                     continue
                 }
-                if match == nil, let reply, let response = try await reply(packet) {
-                    try await sendBatch([response])
+                if match == nil, let reply, let responses = try await reply(packet) {
+                    if !responses.isEmpty { try await sendBatch(responses) }
                     continue
                 }
                 if match == nil, packet.id == id, packet.sender == 0, packet.target == 0,
@@ -307,6 +307,7 @@ public actor BedrockSession {
     public func waitForSpawn(
         pendingPackets: [BedrockPacket] = [], timeout: Duration = .seconds(15),
         respondToSubChunkRequest: (@Sendable (SubChunkRequest) async throws -> SubChunkResponse)?,
+        respondToCacheBlobStatus: (@Sendable (ClientCacheBlobStatus) async throws -> ClientCacheMissResponse?)? = nil,
         onPacket: (@Sendable (BedrockPacket) -> Void)?
     ) async throws -> [BedrockPacket] {
         guard !closed else { throw BedrockError.closed }
@@ -316,10 +317,17 @@ public actor BedrockSession {
             try await self.receiveMatching(
                 SetLocalPlayerAsInitialized.packetID, pendingPackets: pendingPackets, onPacket: onPacket,
                 reply: { packet in
-                    guard let respondToSubChunkRequest, packet.id == SubChunkRequest.packetID,
-                          packet.sender == 0, packet.target == 0 else { return nil }
-                    let request = try SubChunkRequest(decoding: packet)
-                    return try await respondToSubChunkRequest(request).packet()
+                    guard packet.sender == 0, packet.target == 0 else { return nil }
+                    if let respondToSubChunkRequest, packet.id == SubChunkRequest.packetID {
+                        let request = try SubChunkRequest(decoding: packet)
+                        return try await [respondToSubChunkRequest(request).packet()]
+                    }
+                    if let respondToCacheBlobStatus, packet.id == ClientCacheBlobStatus.packetID {
+                        let status = try ClientCacheBlobStatus(decoding: packet)
+                        guard let response = try await respondToCacheBlobStatus(status) else { return [] }
+                        return try [response.packet()]
+                    }
+                    return nil
                 }
             ) { packet -> Void? in
                 let acknowledgement = try SetLocalPlayerAsInitialized(decoding: packet)

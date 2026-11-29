@@ -500,6 +500,7 @@ private func runNativeSpawn(
     try await send(makeLoginPacket(protocolVersion: protocolVersion, envelope: envelope, clientToken: token))
     #expect(try await receive() == [PlayStatus.loginSuccess.packet()])
     #expect(try await receive().map(\.id) == [ResourcePacksInfo.packetID])
+    try await send(ClientCacheStatus(enabled: true).packet())
     try await send(ResourcePackClientResponse(status: .allPacksDownloaded).packet(format: .v26_60))
     #expect(try await receive().map(\.id) == [ResourcePackStack.packetID])
     try await send(ResourcePackClientResponse(status: .completed).packet(format: .v26_60))
@@ -521,10 +522,18 @@ private func runNativeSpawn(
     let chunks = try await receive()
     let chunk = try LevelChunk(decoding: #require(chunks.first))
     #expect(chunk.subChunkLimit == -1)
-    let chunkData = try LevelChunkPayload(decoding: chunk.payload, subChunkCount: chunk.subChunkCount, biomeCount: 24)
+    #expect(chunk.cacheEnabled)
+    #expect(chunk.blobHashes == [nativeBiomeBlob.hash])
+    #expect(chunk.payload == [0])
+    #expect(try await receive() == [PlayStatus.playerSpawn.packet(), CreativeContent().packet()])
+    try await send(ClientCacheBlobStatus(missing: [nativeBiomeBlob.hash], found: []).packet())
+    let blobs = try await receive()
+    let cache = try ClientCacheMissResponse(decoding: #require(blobs.first))
+    #expect(cache.blobs == [nativeBiomeBlob])
+    let chunkData = try LevelChunkPayload(decoding: nativeBiomeBlob.data + chunk.payload, subChunkCount: 0, biomeCount: 24)
     #expect(chunkData.subChunks.isEmpty)
     #expect(chunkData.biomes == Array(repeating: PalettedStorage(uniform: 1), count: 24))
-    #expect(try await receive() == [PlayStatus.playerSpawn.packet(), CreativeContent().packet()])
+    try await send(ClientCacheBlobStatus(missing: [], found: [nativeBiomeBlob.hash]).packet())
     let request = SubChunkRequest(dimension: 0, center: .zero, offsets: [.zero, SIMD3(0, 1, 0)])
     try await send(request.packet())
     try await send(Interact(action: .openInventory, targetRuntimeID: 0).packet())
@@ -603,9 +612,10 @@ private func serveNativeSpawn(on session: BedrockSession) async throws {
     let pending = try await session.negotiateResourcePacks(packs)
     try await session.startGame(game, items: nativeSpawnItems, biomes: nativeSpawnBiomes)
     let negotiated = try await session.negotiateChunkRadius(maximum: 2, pendingPackets: pending)
-    let chunk = try LevelChunk(
-        x: 0, z: 0, dimension: 0, requestingSubChunksUpTo: -1,
-        biomes: Array(repeating: PalettedStorage(uniform: 1), count: 24)
+    #expect(await session.clientCacheEnabled == true)
+    let chunk = LevelChunk(
+        x: 0, z: 0, dimension: 0, subChunkCount: 0, subChunkLimit: -1,
+        cacheEnabled: true, blobHashes: [nativeBiomeBlob.hash], payload: [0]
     )
     let registry = try AvailableActorIdentifiers(names: ["minecraft:player"])
     try await session.spawn(at: game.world.spawn, with: [chunk], actorIdentifiers: registry)
@@ -613,13 +623,16 @@ private func serveNativeSpawn(on session: BedrockSession) async throws {
     let pendingPackets = try await session.waitForSpawn(
         pendingPackets: negotiated.pendingPackets,
         respondToSubChunkRequest: { request in
-            SubChunkResponse(dimension: request.dimension, center: request.center, entries: request.offsets.map {
+            SubChunkResponse(cacheEnabled: true, dimension: request.dimension, center: request.center, entries: request.offsets.map {
                 if $0.y == 0 {
                     let heightMap = SubChunkResponse.HeightMap.heights(Array(repeating: 15, count: 256))
                     return .init(offset: $0, status: .success, data: terrain, heightMap: heightMap, renderHeightMap: heightMap)
                 }
                 return .init(offset: $0, status: .allAir, heightMap: .tooLow, renderHeightMap: .tooLow)
             })
+        },
+        respondToCacheBlobStatus: { status in
+            status.missing.contains(nativeBiomeBlob.hash) ? ClientCacheMissResponse(blobs: [nativeBiomeBlob]) : nil
         },
         onPacket: nil
     )
@@ -665,6 +678,8 @@ private func serveNativeSpawn(on session: BedrockSession) async throws {
     try await session.disconnect(Disconnect(reason: 0, screen: .init(message: "Session ended")))
     #expect(try await session.receive() == nil)
 }
+
+private let nativeBiomeBlob = ClientCacheMissResponse.Blob(hash: 42, data: [1, 2] + Array(repeating: 255, count: 23))
 
 private let nativeSpawnItems = ItemRegistry(items: (1...2_080).map { index in
     .init(name: "test:item_\(index)", runtimeID: Int16(index), componentBased: false, version: 0)
