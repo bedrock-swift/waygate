@@ -91,6 +91,8 @@ public actor BedrockSession {
         defer { sending = false }
         do {
             try await transport.send(outgoing?.seal(bytes) ?? bytes)
+        } catch ConnectionError.sendQueueFull where batchTransport == .nethernet && outgoing == nil {
+            throw ConnectionError.sendQueueFull
         } catch {
             await close()
             throw error

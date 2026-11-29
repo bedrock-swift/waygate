@@ -308,6 +308,15 @@ func nethernetLoginAndSpawnUseTheExpectedIdentity(_ scenario: JoinCase) async th
             await #expect(throws: BedrockError.limitExceeded) { try await session.send([oversized]) }
             #expect(await transport.replies.count == 2)
             #expect(!(await transport.closed))
+
+            let message = try TextPacket(kind: .system, message: "ready").packet()
+            await transport.rejectNextSend()
+            await #expect(throws: ConnectionError.sendQueueFull) { try await session.send([message]) }
+            #expect(await transport.replies.count == 2)
+            #expect(!(await transport.closed))
+            try await session.send([message])
+            let sent = try #require(await transport.replies.last)
+            #expect(try BedrockBatch.decode(sent, framing: .negotiated, transport: .nethernet) == [message])
         }
 
         let game = StartGame(player: .init(uniqueID: 1, runtimeID: 1), world: .init(name: "Test World"))
@@ -401,6 +410,7 @@ func nethernetLoginAndSpawnUseTheExpectedIdentity(_ scenario: JoinCase) async th
 
 private actor LoginTransport: BedrockTransport {
     private var requests: ArraySlice<[UInt8]>
+    private var rejectSend = false
     private(set) var replies: [[UInt8]] = []
     private(set) var closed = false
 
@@ -409,7 +419,14 @@ private actor LoginTransport: BedrockTransport {
     }
 
     func receive() async throws -> [UInt8]? { requests.popFirst() }
-    func send(_ payload: [UInt8]) async throws { replies.append(payload) }
+    func rejectNextSend() { rejectSend = true }
+    func send(_ payload: [UInt8]) async throws {
+        if rejectSend {
+            rejectSend = false
+            throw ConnectionError.sendQueueFull
+        }
+        replies.append(payload)
+    }
     func close() async { closed = true }
 }
 
