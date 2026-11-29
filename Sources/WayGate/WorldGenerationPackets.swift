@@ -40,7 +40,7 @@ public struct FeatureRegistry: Equatable, Sendable {
 }
 
 public struct JigsawStructureData: Equatable, Sendable {
-    public static let packetID: UInt16 = 213
+    public static let packetID: UInt16 = 313
     public let structureData: NetworkNBT
 
     static func empty() throws -> Self {

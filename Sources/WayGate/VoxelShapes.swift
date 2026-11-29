@@ -53,7 +53,7 @@ public struct VoxelShapes: Equatable, Sendable {
         }
     }
 
-    public static let packetID: UInt16 = 237
+    public static let packetID: UInt16 = 337
     public let shapes: [Shape]
     public let names: [NameEntry]
     public let customShapeCount: UInt16
