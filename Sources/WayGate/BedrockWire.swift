@@ -27,6 +27,7 @@ struct BedrockReader {
     init(_ bytes: ArraySlice<UInt8>) { self.bytes = bytes }
     var isEmpty: Bool { bytes.isEmpty }
     var remaining: Int { bytes.count }
+    var unreadBytes: ArraySlice<UInt8> { bytes }
 
     mutating func read(_ count: Int) throws -> ArraySlice<UInt8> {
         guard count >= 0, count <= bytes.count else { throw BedrockError.malformed }
