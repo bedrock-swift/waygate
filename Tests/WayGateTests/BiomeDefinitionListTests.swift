@@ -1,7 +1,7 @@
 import Testing
 import WayGate
 
-@Test func encodesBiomeDefinitionsWithSharedNamesAndTags() throws {
+@Test func biomeDefinitionsWithSharedNamesAndTags() throws {
     let biomes = BiomeDefinitionList(definitions: [
         .init(
             name: "plains", temperature: 1, downfall: 0.5, depth: 0.25, scale: 0.125,
@@ -18,5 +18,13 @@ import WayGate
         3, 6, 112, 108, 97, 105, 110, 115, 6, 100, 101, 115, 101, 114, 116,
         9, 111, 118, 101, 114, 119, 111, 114, 108, 100
     ]
-    #expect(try biomes.packet() == BedrockPacket(id: 122, payload: expected))
+    let packet = try BedrockPacket(id: 122, payload: expected)
+    #expect(try biomes.packet() == packet)
+    #expect(try BiomeDefinitionList(decoding: packet) == biomes)
+
+    var invalid = expected
+    invalid[1] = 3
+    #expect(throws: BedrockError.malformed) {
+        try BiomeDefinitionList(decoding: BedrockPacket(id: 122, payload: invalid))
+    }
 }
