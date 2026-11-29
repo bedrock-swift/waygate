@@ -1,4 +1,5 @@
 import Foundation
+import NetherNet
 import RakNet
 
 public protocol BedrockTransport: Sendable {
@@ -85,6 +86,7 @@ public actor BedrockSession {
         guard !closed else { throw BedrockError.closed }
         guard !sending else { throw BedrockError.concurrentOperation }
         let bytes = try BedrockBatch.encode(packets, framing: .negotiated, transport: batchTransport)
+        if batchTransport == .nethernet, bytes.count > MessageCodec.maximumSize { throw BedrockError.limitExceeded }
         sending = true
         defer { sending = false }
         do {

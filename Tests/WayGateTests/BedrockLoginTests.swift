@@ -296,6 +296,20 @@ func nethernetLoginAndSpawnUseTheExpectedIdentity(_ scenario: JoinCase) async th
         #expect(replies[0] == [12, 0x8f, 1, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0])
         #expect(replies[1] == [0xff, 5, 2, 0, 0, 0, 0])
 
+        if scenario == .matching {
+            var state: UInt32 = 1
+            let payload = (0..<(MessageCodec.maximumSize + 100_000)).map { _ -> UInt8 in
+                state ^= state << 13
+                state ^= state >> 17
+                state ^= state << 5
+                return UInt8(truncatingIfNeeded: state)
+            }
+            let oversized = try BedrockPacket(id: 9, payload: payload)
+            await #expect(throws: BedrockError.limitExceeded) { try await session.send([oversized]) }
+            #expect(await transport.replies.count == 2)
+            #expect(!(await transport.closed))
+        }
+
         let game = StartGame(player: .init(uniqueID: 1, runtimeID: 1), world: .init(name: "Test World"))
         let items = ItemRegistry(items: [])
         await #expect(throws: BedrockError.invalidSessionState) { try await session.startGame(game, items: items) }
