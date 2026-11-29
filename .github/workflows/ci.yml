@@ -21,12 +21,10 @@ jobs:
 
   libdatachannel:
     runs-on: ubuntu-24.04
-    container: swift:6.4.2-noble
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: apt-get update && apt-get install -y --no-install-recommends cmake g++ libssl-dev ninja-build
       - uses: actions/checkout@v4
         with:
           repository: paullouisageneau/libdatachannel
@@ -36,11 +34,12 @@ jobs:
           path: .native/libdatachannel
       - name: Build libdatachannel
         run: |
-          cmake -S .native/libdatachannel -B .native/build -G Ninja \
+          cmake -S .native/libdatachannel -B .native/build \
             -DCMAKE_BUILD_TYPE=Release -DNO_MEDIA=ON -DNO_WEBSOCKET=ON \
             -DNO_EXAMPLES=ON -DNO_TESTS=ON
           cmake --build .native/build --parallel 2
       - name: Test Bedrock spawn over NetherNet
-        env:
-          NETHERNET_TEST_LIBRARY: ${{ github.workspace }}/.native/build/libdatachannel.so
-        run: swift test --filter nativeNetherNetConnectionCarriesLoginAndSpawn
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace \
+            -e NETHERNET_TEST_LIBRARY=/workspace/.native/build/libdatachannel.so \
+            swift:6.4.2-noble swift test --filter nativeNetherNetConnectionCarriesLoginAndSpawn
