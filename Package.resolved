@@ -1,5 +1,5 @@
 {
-  "originHash" : "e6c50bd923ab4af2ad8ed867993325c366d371f4c58a4abb926f99a98099f56c",
+  "originHash" : "09a0ceab93114263cfdb944b32c4fdf416965b7340186f2b057fe30692f04220",
   "pins" : [
     {
       "identity" : "cryptoswift",
@@ -15,7 +15,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/bedrock-swift/nethernet.git",
       "state" : {
-        "revision" : "821f98e735904c3d32c7d5eaad02528907f26d29"
+        "revision" : "5f2a614618a93f3a94d9001c498dd1ecffb6ff04"
       }
     },
     {
