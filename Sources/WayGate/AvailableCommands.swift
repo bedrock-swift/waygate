@@ -267,6 +267,40 @@ public struct AvailableCommands: Equatable, Sendable {
     }
 }
 
+public struct UpdateSoftEnum: Equatable, Sendable {
+    public enum Action: UInt8, Sendable {
+        case add, remove, set
+    }
+
+    public static let packetID: UInt16 = 114
+    public let enumeration: AvailableCommands.DynamicEnum
+    public let action: Action
+
+    public init(enumeration: AvailableCommands.DynamicEnum, action: Action) {
+        self.enumeration = enumeration
+        self.action = action
+    }
+
+    public init(decoding packet: BedrockPacket) throws {
+        guard packet.id == Self.packetID else { throw BedrockError.unexpectedPacket(packet.id) }
+        guard packet.payload.count <= BedrockBatch.maximumBytes else { throw BedrockError.limitExceeded }
+        var reader = BedrockReader(packet.payload[...])
+        enumeration = try AvailableCommands.DynamicEnum(reading: &reader)
+        guard let action = Action(rawValue: try reader.byte()), reader.isEmpty else {
+            throw BedrockError.malformed
+        }
+        self.action = action
+    }
+
+    public func packet(sender: UInt8 = 0, target: UInt8 = 0) throws -> BedrockPacket {
+        var payload: [UInt8] = []
+        try enumeration.append(to: &payload)
+        guard payload.count < BedrockBatch.maximumBytes else { throw BedrockError.limitExceeded }
+        payload.append(action.rawValue)
+        return try BedrockPacket(id: Self.packetID, sender: sender, target: target, payload: payload)
+    }
+}
+
 private extension BedrockReader {
     mutating func commandList<T>(minimumSize: Int, decode: (inout Self) throws -> T) throws -> [T] {
         let count = try varUInt()

@@ -31,3 +31,19 @@ import WayGate
     let truncated = try BedrockPacket(id: 76, payload: Array(payload.dropLast()))
     #expect(throws: BedrockError.malformed) { try AvailableCommands(decoding: truncated) }
 }
+
+@Test func softEnumUpdatesPreserveTheOperationAndOptions() throws {
+    let enumeration = AvailableCommands.DynamicEnum(name: "players", values: ["alex", "steve"])
+    let options: [UInt8] = [
+        0x07, 0x70, 0x6c, 0x61, 0x79, 0x65, 0x72, 0x73, 0x02,
+        0x04, 0x61, 0x6c, 0x65, 0x78, 0x05, 0x73, 0x74, 0x65, 0x76, 0x65
+    ]
+    for (action, wire): (UpdateSoftEnum.Action, UInt8) in [(.add, 0), (.remove, 1), (.set, 2)] {
+        let update = UpdateSoftEnum(enumeration: enumeration, action: action)
+        let expected = try BedrockPacket(id: 114, payload: options + [wire])
+        #expect(try update.packet() == expected)
+        #expect(try UpdateSoftEnum(decoding: expected) == update)
+    }
+    let invalid = try BedrockPacket(id: 114, payload: options + [3])
+    #expect(throws: BedrockError.malformed) { try UpdateSoftEnum(decoding: invalid) }
+}
