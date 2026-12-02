@@ -142,3 +142,49 @@ public struct UpdateAbilities: Equatable, Sendable {
         return try BedrockPacket(id: Self.packetID, sender: sender, target: target, payload: payload)
     }
 }
+
+public struct RequestAbility: Equatable, Sendable {
+    public enum Value: Equatable, Sendable {
+        case flag(Bool)
+        case speed(Float)
+    }
+
+    public static let packetID: UInt16 = 184
+
+    public let ability: Int32
+    public let value: Value
+
+    public init(ability: Int32, value: Value) {
+        self.ability = ability
+        self.value = value
+    }
+
+    public init(decoding packet: BedrockPacket) throws {
+        guard packet.id == Self.packetID else { throw BedrockError.unexpectedPacket(packet.id) }
+        var reader = BedrockReader(packet.payload[...])
+        ability = try reader.varInt()
+        let kind = try reader.byte()
+        let flag = try reader.bool()
+        let speed = try reader.float32()
+        guard reader.isEmpty else { throw BedrockError.malformed }
+        switch kind {
+        case 1: value = .flag(flag)
+        case 2: value = .speed(speed)
+        default: throw BedrockError.malformed
+        }
+    }
+
+    public func packet(sender: UInt8 = 0, target: UInt8 = 0) throws -> BedrockPacket {
+        var payload: [UInt8] = []
+        payload.appendVarInt(ability)
+        switch value {
+        case .flag(let flag):
+            payload.append(contentsOf: [1, flag ? 1 : 0])
+            payload.appendLittleEndian(UInt32(0))
+        case .speed(let speed):
+            payload.append(contentsOf: [2, 0])
+            payload.appendLittleEndian(speed.bitPattern)
+        }
+        return try BedrockPacket(id: Self.packetID, sender: sender, target: target, payload: payload)
+    }
+}
