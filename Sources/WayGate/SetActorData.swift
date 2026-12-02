@@ -183,16 +183,3 @@ public struct SetActorData: Equatable, Sendable {
         }
     }
 }
-
-private extension BedrockReader {
-    mutating func varLong() throws -> Int64 {
-        let encoded = try varULong()
-        return Int64(bitPattern: (encoded >> 1) ^ (0 &- (encoded & 1)))
-    }
-}
-
-private extension Array where Element == UInt8 {
-    mutating func appendVarLong(_ value: Int64) {
-        appendVarULong((UInt64(bitPattern: value) << 1) ^ UInt64(bitPattern: value >> 63))
-    }
-}
