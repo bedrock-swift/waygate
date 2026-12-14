@@ -134,3 +134,18 @@ import WayGate
     let invalid = try BedrockPacket(id: 8, payload: [3] + Array(wire.dropFirst()))
     #expect(throws: BedrockError.malformed) { try ResourcePackClientResponse(decoding: invalid) }
 }
+
+@Test func resourcePackArchiveAcceptsUUIDLetterCase() throws {
+    let id = try #require(UUID(uuidString: "00112233-4455-6677-8899-aabbccddeeff"))
+    let archive = try ResourcePackArchive(id: id, bytes: Data([1, 2, 3]), chunkSize: 2)
+    let request = ResourcePackChunkRequest(packID: id.uuidString.uppercased(), index: 1)
+    let chunk = try archive.chunk(for: request)
+    #expect(chunk.packID == request.packID)
+    #expect(chunk.offset == 2)
+    #expect(chunk.data == [3])
+    for invalid in ["not-a-uuid", "00112233-4455-6677-8899-aabbccddeef0"] {
+        #expect(throws: ResourcePackTransferError.unexpectedPack) {
+            try archive.chunk(for: .init(packID: invalid, index: 0))
+        }
+    }
+}

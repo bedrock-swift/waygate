@@ -29,7 +29,9 @@ public struct ResourcePackArchive: Sendable {
     }
 
     public func chunk(for request: ResourcePackChunkRequest) throws -> ResourcePackChunkData {
-        guard request.packID == dataInfo.packID else { throw ResourcePackTransferError.unexpectedPack }
+        guard UUID(uuidString: request.packID) == UUID(uuidString: dataInfo.packID) else {
+            throw ResourcePackTransferError.unexpectedPack
+        }
         guard request.index < dataInfo.chunkCount else { throw ResourcePackTransferError.invalidChunkIndex }
         let offset = UInt64(request.index) * UInt64(dataInfo.chunkSize)
         let count = min(UInt64(dataInfo.chunkSize), dataInfo.size - offset)
