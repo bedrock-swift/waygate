@@ -116,6 +116,7 @@ public struct StartGame: Equatable, Sendable {
     public var clientSideGeneration = false
     public var useBlockNetworkIDHashes = false
     public var serverAuthoritativeSound = false
+    public var managedChat: Bool? = nil
     public var serverJoinInformation: ServerJoinInformation?
     public var serverID = ""
     public var scenarioID = ""
@@ -128,7 +129,7 @@ public struct StartGame: Equatable, Sendable {
         self.gameVersion = gameVersion
     }
 
-    public init(decoding packet: BedrockPacket) throws {
+    public init(decoding packet: BedrockPacket, protocolVersion: Int32 = 2225) throws {
         guard packet.id == Self.packetID else { throw BedrockError.unexpectedPacket(packet.id) }
         guard packet.payload.count <= BedrockBatch.maximumBytes else { throw BedrockError.limitExceeded }
         var reader = BedrockReader(packet.payload[...])
@@ -224,7 +225,11 @@ public struct StartGame: Equatable, Sendable {
         clientSideGeneration = try reader.bool()
         useBlockNetworkIDHashes = try reader.bool()
         serverAuthoritativeSound = try reader.bool()
-        serverJoinInformation = try reader.optional { try ServerJoinInformation(reading: &$0) }
+        serverJoinInformation = try reader.optional { reader in
+            let info = try ServerJoinInformation(reading: &reader)
+            if protocolVersion >= 2235 { managedChat = try reader.optional { try $0.bool() } }
+            return info
+        }
         serverID = try reader.string()
         scenarioID = try reader.string()
         worldID = try reader.string()
@@ -232,7 +237,7 @@ public struct StartGame: Equatable, Sendable {
         guard reader.isEmpty else { throw BedrockError.malformed }
     }
 
-    public func packet(sender: UInt8 = 0, target: UInt8 = 0) throws -> BedrockPacket {
+    public func packet(protocolVersion: Int32 = 2225, sender: UInt8 = 0, target: UInt8 = 0) throws -> BedrockPacket {
         guard let rules = UInt32(exactly: world.gameRules.count), let experiments = UInt32(exactly: world.experiments.count),
               let blocks = UInt32(exactly: blocks.count) else { throw BedrockError.limitExceeded }
         var payload: [UInt8] = []
@@ -328,7 +333,10 @@ public struct StartGame: Equatable, Sendable {
         payload.append(clientSideGeneration ? 1 : 0)
         payload.append(useBlockNetworkIDHashes ? 1 : 0)
         payload.append(serverAuthoritativeSound ? 1 : 0)
-        try payload.appendOptional(serverJoinInformation) { try $1.append(to: &$0) }
+        try payload.appendOptional(serverJoinInformation) { bytes, info in
+            try info.append(to: &bytes)
+            if protocolVersion >= 2235 { bytes.appendOptional(managedChat) { $0.append($1 ? 1 : 0) } }
+        }
         try payload.appendString(serverID)
         try payload.appendString(scenarioID)
         try payload.appendString(worldID)

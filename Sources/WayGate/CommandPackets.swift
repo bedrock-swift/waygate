@@ -97,6 +97,7 @@ public struct CommandOutput: Equatable, Sendable {
     public struct Message: Equatable, Sendable {
         public let text: String
         public let success: Bool
+        public var rawText: String? = nil
         public let parameters: [String]
 
         public init(text: String, success: Bool, parameters: [String] = []) {
@@ -105,14 +106,15 @@ public struct CommandOutput: Equatable, Sendable {
             self.parameters = parameters
         }
 
-        fileprivate init(reading reader: inout BedrockReader) throws {
+        fileprivate init(reading reader: inout BedrockReader, protocolVersion: Int32) throws {
             text = try reader.string()
             success = try reader.bool()
             let count = try reader.varUInt()
             parameters = try reader.list(count: count, minimumElementSize: 1) { try $0.string() }
+            if protocolVersion >= 2235 { rawText = try reader.optional { try $0.string() } }
         }
 
-        fileprivate func append(to bytes: inout [UInt8]) throws {
+        fileprivate func append(to bytes: inout [UInt8], protocolVersion: Int32) throws {
             guard let count = UInt32(exactly: parameters.count), parameters.count <= BedrockBatch.maximumBytes else {
                 throw BedrockError.limitExceeded
             }
@@ -123,6 +125,7 @@ public struct CommandOutput: Equatable, Sendable {
                 try bytes.appendString(parameter)
                 guard bytes.count <= BedrockBatch.maximumBytes else { throw BedrockError.limitExceeded }
             }
+            if protocolVersion >= 2235 { try bytes.appendOptional(rawText) { try $0.appendString($1) } }
         }
     }
 
@@ -145,7 +148,7 @@ public struct CommandOutput: Equatable, Sendable {
         self.dataSet = dataSet
     }
 
-    public init(decoding packet: BedrockPacket) throws {
+    public init(decoding packet: BedrockPacket, protocolVersion: Int32 = 2225) throws {
         guard packet.id == Self.packetID else { throw BedrockError.unexpectedPacket(packet.id) }
         guard packet.payload.count <= BedrockBatch.maximumBytes else { throw BedrockError.limitExceeded }
         var reader = BedrockReader(packet.payload[...])
@@ -154,12 +157,12 @@ public struct CommandOutput: Equatable, Sendable {
         outputType = type
         successCount = try reader.littleEndian(UInt32.self)
         let count = try reader.varUInt()
-        messages = try reader.list(count: count, minimumElementSize: 3) { try Message(reading: &$0) }
+        messages = try reader.list(count: count, minimumElementSize: 3) { try Message(reading: &$0, protocolVersion: protocolVersion) }
         dataSet = try reader.optional { try $0.string() }
         guard reader.isEmpty else { throw BedrockError.malformed }
     }
 
-    public func packet(sender: UInt8 = 0, target: UInt8 = 0) throws -> BedrockPacket {
+    public func packet(protocolVersion: Int32 = 2225, sender: UInt8 = 0, target: UInt8 = 0) throws -> BedrockPacket {
         guard messages.count <= BedrockBatch.maximumBytes / 3 else { throw BedrockError.limitExceeded }
         var payload: [UInt8] = []
         try origin.append(to: &payload)
@@ -167,7 +170,7 @@ public struct CommandOutput: Equatable, Sendable {
         payload.appendLittleEndian(successCount)
         payload.appendVarUInt(UInt32(messages.count))
         for message in messages {
-            try message.append(to: &payload)
+            try message.append(to: &payload, protocolVersion: protocolVersion)
             guard payload.count <= BedrockBatch.maximumBytes else { throw BedrockError.limitExceeded }
         }
         try payload.appendOptional(dataSet) { try $0.appendString($1) }

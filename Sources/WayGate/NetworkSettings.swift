@@ -45,7 +45,7 @@ public struct NetworkSettings: Equatable, Sendable {
         self.clientThrottleScalar = clientThrottleScalar
     }
 
-    public init(decoding packet: BedrockPacket) throws {
+    public init(decoding packet: BedrockPacket, protocolVersion: Int32 = 2225) throws {
         guard packet.id == Self.packetID else { throw BedrockError.unexpectedPacket(packet.id) }
         var reader = BedrockReader(packet.payload[...])
         compressionThreshold = try reader.littleEndian(UInt16.self)
@@ -56,16 +56,18 @@ public struct NetworkSettings: Equatable, Sendable {
         clientThrottle = try reader.bool()
         clientThrottleThreshold = try reader.byte()
         clientThrottleScalar = Float(bitPattern: try reader.littleEndian(UInt32.self))
+        if protocolVersion >= 2259 { guard try reader.byte() <= 2 else { throw BedrockError.malformed } }
         guard reader.isEmpty else { throw BedrockError.malformed }
     }
 
-    public func packet() throws -> BedrockPacket {
+    public func packet(protocolVersion: Int32 = 2225) throws -> BedrockPacket {
         var payload: [UInt8] = []
         payload.appendLittleEndian(compressionThreshold)
         payload.appendLittleEndian(compression.rawValue)
         payload.append(clientThrottle ? 1 : 0)
         payload.append(clientThrottleThreshold)
         payload.appendLittleEndian(clientThrottleScalar.bitPattern)
+        if protocolVersion >= 2259 { payload.append(0) }
         return try BedrockPacket(id: Self.packetID, payload: payload)
     }
 }

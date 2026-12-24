@@ -20,6 +20,7 @@ public struct TextPacket: Equatable, Sendable {
     public let parameters: [String]
     public let xuid: String
     public let platformChatID: String
+    public var queue: Bool? = nil
     public let filteredMessage: String?
 
     public init(
@@ -36,7 +37,7 @@ public struct TextPacket: Equatable, Sendable {
         self.filteredMessage = filteredMessage
     }
 
-    public init(decoding packet: BedrockPacket) throws {
+    public init(decoding packet: BedrockPacket, protocolVersion: Int32 = 2225) throws {
         guard packet.id == Self.packetID else { throw BedrockError.unexpectedPacket(packet.id) }
         guard packet.payload.count <= BedrockBatch.maximumBytes else { throw BedrockError.limitExceeded }
         var reader = BedrockReader(packet.payload[...])
@@ -55,6 +56,7 @@ public struct TextPacket: Equatable, Sendable {
         } else {
             parameters = []
         }
+        if protocolVersion >= 2250 && category == 2 { queue = try reader.optional { try $0.bool() } }
         xuid = try reader.string()
         platformChatID = try reader.string()
         filteredMessage = try reader.bool() ? try reader.string() : nil
@@ -62,7 +64,7 @@ public struct TextPacket: Equatable, Sendable {
         try validate()
     }
 
-    public func packet(sender: UInt8 = 0, target: UInt8 = 0) throws -> BedrockPacket {
+    public func packet(protocolVersion: Int32 = 2225, sender: UInt8 = 0, target: UInt8 = 0) throws -> BedrockPacket {
         try validate()
         let category = kind.category
         var payload: [UInt8] = [needsTranslation ? 1 : 0, category, kind.rawValue]
@@ -72,6 +74,7 @@ public struct TextPacket: Equatable, Sendable {
             payload.appendVarUInt(UInt32(parameters.count))
             for parameter in parameters { try payload.appendString(parameter) }
         }
+        if protocolVersion >= 2250 && category == 2 { payload.appendOptional(queue) { $0.append($1 ? 1 : 0) } }
         try payload.appendString(xuid)
         try payload.appendString(platformChatID)
         payload.append(filteredMessage == nil ? 0 : 1)

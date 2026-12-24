@@ -86,7 +86,7 @@ public struct BedrockLoginServer: Sendable {
             throw BedrockError.unsupportedProtocol(requested)
         }
         let threshold = UInt16(BedrockBatch.compressionThreshold)
-        let response = try NetworkSettings(compressionThreshold: threshold, compression: .snappy).packet()
+        let response = try NetworkSettings(compressionThreshold: threshold, compression: .snappy).packet(protocolVersion: requested)
         try await transport.send(BedrockBatch.encode([response], transport: batchTransport))
 
         let login = try await LoginRequest(decoding: packet(
