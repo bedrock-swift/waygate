@@ -33,16 +33,18 @@ public struct NetworkSettings: Equatable, Sendable {
     public let clientThrottle: Bool
     public let clientThrottleThreshold: UInt8
     public let clientThrottleScalar: Float
+    public let recoveryProfile: UInt8
 
     public init(
         compressionThreshold: UInt16, compression: Compression, clientThrottle: Bool = false,
-        clientThrottleThreshold: UInt8 = 0, clientThrottleScalar: Float = 0
+        clientThrottleThreshold: UInt8 = 0, clientThrottleScalar: Float = 0, recoveryProfile: UInt8 = 0
     ) {
         self.compressionThreshold = compressionThreshold
         self.compression = compression
         self.clientThrottle = clientThrottle
         self.clientThrottleThreshold = clientThrottleThreshold
         self.clientThrottleScalar = clientThrottleScalar
+        self.recoveryProfile = recoveryProfile
     }
 
     public init(decoding packet: BedrockPacket, protocolVersion: Int32 = 2225) throws {
@@ -56,7 +58,8 @@ public struct NetworkSettings: Equatable, Sendable {
         clientThrottle = try reader.bool()
         clientThrottleThreshold = try reader.byte()
         clientThrottleScalar = Float(bitPattern: try reader.littleEndian(UInt32.self))
-        if protocolVersion >= 2259 { guard try reader.byte() <= 2 else { throw BedrockError.malformed } }
+        recoveryProfile = protocolVersion >= 2259 ? try reader.byte() : 0
+        guard recoveryProfile <= 2 else { throw BedrockError.malformed }
         guard reader.isEmpty else { throw BedrockError.malformed }
     }
 
@@ -67,7 +70,10 @@ public struct NetworkSettings: Equatable, Sendable {
         payload.append(clientThrottle ? 1 : 0)
         payload.append(clientThrottleThreshold)
         payload.appendLittleEndian(clientThrottleScalar.bitPattern)
-        if protocolVersion >= 2259 { payload.append(0) }
+        if protocolVersion >= 2259 {
+            guard recoveryProfile <= 2 else { throw BedrockError.malformed }
+            payload.append(recoveryProfile)
+        }
         return try BedrockPacket(id: Self.packetID, payload: payload)
     }
 }

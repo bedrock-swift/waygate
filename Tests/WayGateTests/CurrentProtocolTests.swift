@@ -29,3 +29,17 @@ import WayGate
     game.managedChat = false
     #expect(try StartGame(decoding: game.packet(protocolVersion: 2259), protocolVersion: 2259) == game)
 }
+
+@Test func networkSettingsPreserveRecoveryProfiles() throws {
+    for profile: UInt8 in [1, 2] {
+        let settings = NetworkSettings(compressionThreshold: 256, compression: .snappy, recoveryProfile: profile)
+        let packet = try settings.packet(protocolVersion: 2259)
+        #expect(packet.payload.last == profile)
+        #expect(try NetworkSettings(decoding: packet, protocolVersion: 2259) == settings)
+    }
+    let invalid = NetworkSettings(compressionThreshold: 256, compression: .snappy, recoveryProfile: 3)
+    #expect(throws: BedrockError.malformed) { try invalid.packet(protocolVersion: 2259) }
+    let legacy = NetworkSettings(compressionThreshold: 256, compression: .zlib)
+    #expect(try legacy.packet(protocolVersion: 2225).payload.count == 10)
+    #expect(try NetworkSettings(decoding: legacy.packet(protocolVersion: 2225), protocolVersion: 2225) == legacy)
+}
