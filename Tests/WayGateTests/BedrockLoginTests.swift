@@ -32,9 +32,9 @@ func raknetLoginNegotiatesAnEncryptedBedrockSession(_ mode: LoginMode) async thr
             guard presented == "header.payload.signature" else { throw BedrockError.untrustedIdentity }
             return identity
         }
-        #expect(login.protocolVersion == 2225)
+        #expect(login.protocolVersion == BedrockProtocol.currentNumber)
         let envelope = Data(#"{"AuthenticationType":0,"Token":"header.payload.signature"}"#.utf8)
-        loginPacket = try makeLoginPacket(protocolVersion: 2225, envelope: envelope, clientToken: token)
+        loginPacket = try makeLoginPacket(protocolVersion: BedrockProtocol.currentNumber, envelope: envelope, clientToken: token)
     }
     let loopback = RakNetEndpoint.ipv4(IPv4Endpoint(address: 0x7f000001, port: 0))
     let listener = try BedrockListener(on: loopback, login: login)
@@ -46,7 +46,10 @@ func raknetLoginNegotiatesAnEncryptedBedrockSession(_ mode: LoginMode) async thr
     let settingsRequest = try BedrockPacket(id: 193, payload: version)
     try await client.send(BedrockBatch.encode([settingsRequest]))
     let settings = try #require(try await client.receive())
-    #expect(settings == [0xfe, 12, 0x8f, 1, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0])
+    let expectedSettings: [UInt8] = login.protocolVersion >= 2259
+        ? [0xfe, 13, 0x8f, 1, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0]
+        : [0xfe, 12, 0x8f, 1, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0]
+    #expect(settings == expectedSettings)
 
     try await client.send(BedrockBatch.encode([loginPacket], framing: .negotiated))
 

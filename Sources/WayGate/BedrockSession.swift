@@ -247,14 +247,14 @@ public actor BedrockSession {
         guard packsNegotiated, case .idle = worldState else { throw BedrockError.invalidSessionState }
         var packets: [BedrockPacket] = []
         if let dimensions { packets.append(try dimensions.packet()) }
-        let usesWorldRegistries = login.protocolVersion == 2225
+        let usesWorldRegistries = login.protocolVersion >= 2225
         if structures != nil || usesWorldRegistries {
             packets.append(try (structures ?? JigsawStructureData.empty()).packet())
         }
         if voxelShapes != nil || usesWorldRegistries {
             packets.append(try (voxelShapes ?? VoxelShapes()).packet())
         }
-        packets += try [game.packet(), items.packet()]
+        packets += try [game.packet(protocolVersion: login.protocolVersion), items.packet()]
         if let biomes { packets.append(try biomes.packet()) }
         try await sendBatch(packets)
         worldState = .started(WorldIdentity(dimension: game.world.dimension, runtimeID: game.player.runtimeID))
@@ -274,7 +274,7 @@ public actor BedrockSession {
         var introduction = try [publisher.packet()]
         if let actorIdentifiers { introduction.append(try actorIdentifiers.packet()) }
         var completion = try [PlayStatus.playerSpawn.packet()]
-        if creativeContent != nil || login.protocolVersion == 2225 {
+        if creativeContent != nil || login.protocolVersion >= 2225 {
             completion.append(try (creativeContent ?? CreativeContent()).packet())
         }
 

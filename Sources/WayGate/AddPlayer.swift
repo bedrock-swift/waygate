@@ -57,6 +57,8 @@ public struct AddPlayer: Equatable, Sendable {
         public let rotation: Float
         public let rotationLimit: Float
         public let pose: Pose
+        public var blockType: UInt64 = 0
+        public var packID: UUID = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
 
         public init(
             position: SIMD3<Int32>, offset: SIMD3<Float>, rotation: Float,
@@ -69,16 +71,18 @@ public struct AddPlayer: Equatable, Sendable {
             self.pose = pose
         }
 
-        fileprivate init(reading reader: inout BedrockReader) throws {
+        fileprivate init(reading reader: inout BedrockReader, protocolVersion: Int32) throws {
             position = try reader.blockPosition()
             offset = try SIMD3(reader.float32(), reader.float32(), reader.float32())
             rotation = try reader.float32()
             rotationLimit = try reader.float32()
             guard let pose = Pose(rawValue: try reader.byte()) else { throw BedrockError.malformed }
             self.pose = pose
+            if protocolVersion >= 2250 { blockType = try reader.littleEndian(UInt64.self) }
+            if protocolVersion >= 2259 { packID = try reader.uuid() }
         }
 
-        fileprivate func append(to payload: inout [UInt8]) {
+        fileprivate func append(to payload: inout [UInt8], protocolVersion: Int32) {
             payload.appendBlockPosition(position)
             payload.appendLittleEndian(offset.x.bitPattern)
             payload.appendLittleEndian(offset.y.bitPattern)
@@ -86,6 +90,8 @@ public struct AddPlayer: Equatable, Sendable {
             payload.appendLittleEndian(rotation.bitPattern)
             payload.appendLittleEndian(rotationLimit.bitPattern)
             payload.append(pose.rawValue)
+            if protocolVersion >= 2250 { payload.appendLittleEndian(blockType) }
+            if protocolVersion >= 2259 { payload.appendUUID(packID) }
         }
     }
 
@@ -139,7 +145,7 @@ public struct AddPlayer: Equatable, Sendable {
         self.buildPlatform = buildPlatform
     }
 
-    public init(decoding packet: BedrockPacket) throws {
+    public init(decoding packet: BedrockPacket, protocolVersion: Int32 = 2225) throws {
         guard packet.id == Self.packetID else { throw BedrockError.unexpectedPacket(packet.id) }
         guard packet.payload.count <= BedrockBatch.maximumBytes else { throw BedrockError.limitExceeded }
         var reader = BedrockReader(packet.payload[...])
@@ -159,13 +165,13 @@ public struct AddPlayer: Equatable, Sendable {
         abilities = try AbilityData(reading: &reader)
         let linkCount = try reader.varUInt()
         links = try reader.list(count: linkCount, minimumElementSize: ActorLink.minimumWireSize, decode: ActorLink.init(reading:))
-        blockPassenger = try reader.optional(BlockPassenger.init(reading:))
+        blockPassenger = try reader.optional { try BlockPassenger(reading: &$0, protocolVersion: protocolVersion) }
         deviceID = try reader.string()
         buildPlatform = Int32(bitPattern: try reader.littleEndian(UInt32.self))
         guard reader.isEmpty else { throw BedrockError.malformed }
     }
 
-    public func packet(sender: UInt8 = 0, target: UInt8 = 0) throws -> BedrockPacket {
+    public func packet(protocolVersion: Int32 = 2225, sender: UInt8 = 0, target: UInt8 = 0) throws -> BedrockPacket {
         var payload: [UInt8] = []
         payload.appendUUID(id)
         try payload.appendString(username)
@@ -187,7 +193,7 @@ public struct AddPlayer: Equatable, Sendable {
             link.append(to: &payload)
             guard payload.count <= BedrockBatch.maximumBytes else { throw BedrockError.limitExceeded }
         }
-        payload.appendOptional(blockPassenger) { $1.append(to: &$0) }
+        payload.appendOptional(blockPassenger) { $1.append(to: &$0, protocolVersion: protocolVersion) }
         try payload.appendString(deviceID)
         payload.appendLittleEndian(buildPlatform)
         guard payload.count <= BedrockBatch.maximumBytes else { throw BedrockError.limitExceeded }

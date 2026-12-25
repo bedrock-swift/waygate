@@ -2,7 +2,7 @@ import Testing
 import WayGate
 
 @Test func encodesInitialWorldAndPlayerState() throws {
-    var world = StartGame.World(name: "Test")
+    var world = StartGame.World(name: "Test", baseGameVersion: "1.26.66")
     world.seed = 41
     world.dimension = 1
     world.generator = 2
@@ -12,7 +12,7 @@ import WayGate
     world.experiments = [.init(name: "e", enabled: true)]
     world.forceExperimentalGameplay = false
     var start = StartGame(
-        player: .init(uniqueID: -2, runtimeID: 4_294_967_297, gameMode: 1, position: SIMD3(1, 64, -2)), world: world
+        player: .init(uniqueID: -2, runtimeID: 4_294_967_297, gameMode: 1, position: SIMD3(1, 64, -2)), world: world, gameVersion: "1.26.66"
     )
     start.time = 100
     start.blocks = [.init(name: "b", properties: .empty)]

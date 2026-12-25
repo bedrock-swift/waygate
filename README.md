@@ -17,6 +17,9 @@ A Swift library for Minecraft: Bedrock Edition networking.
 
 WayGate provides packet codecs and game sessions over [NetherNet](https://github.com/bedrock-swift/nethernet) and [RakNet](https://github.com/bedrock-swift/raknet). Use it to build Bedrock servers, proxies, and other networking tools.
 
+Current server sessions target Bedrock **1.26.71** (protocol **2259**)
+Versioned codecs accept `protocolVersion` to preserve older packet layouts
+
 ## Getting started
 
 Add WayGate to your Swift package and use the `WayGate` product. Swift 6.1 or later is required.
