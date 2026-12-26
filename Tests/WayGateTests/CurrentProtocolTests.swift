@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import WayGate
 
@@ -42,4 +43,19 @@ import WayGate
     let legacy = NetworkSettings(compressionThreshold: 256, compression: .zlib)
     #expect(try legacy.packet(protocolVersion: 2225).payload.count == 10)
     #expect(try NetworkSettings(decoding: legacy.packet(protocolVersion: 2225), protocolVersion: 2225) == legacy)
+}
+
+@Test func commandOutputPreservesRawTextPerMessage() throws {
+    var message = CommandOutput.Message(text: "key", success: true, parameters: ["value"])
+    message.rawText = "raw"
+    let output = CommandOutput(
+        origin: CommandOrigin(kind: .player, id: UUID(), requestID: "request"),
+        outputType: .allOutput, successCount: 2,
+        messages: [.init(text: "plain", success: true), message]
+    )
+    let packet = try output.packet(protocolVersion: 2259)
+    #expect(Array(packet.payload.suffix(6)) == [1, 3, 114, 97, 119, 0])
+    #expect(try CommandOutput(decoding: packet, protocolVersion: 2259) == output)
+    let truncated = try BedrockPacket(id: CommandOutput.packetID, payload: Array(packet.payload.dropLast(2)))
+    #expect(throws: BedrockError.malformed) { try CommandOutput(decoding: truncated, protocolVersion: 2259) }
 }
